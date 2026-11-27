@@ -1,113 +1,144 @@
 <?php
+declare(strict_types=1);
 
 namespace App\Http\Controllers;
 
 use App\Models\Cliente;
 use Illuminate\Contracts\View\View;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 
 class ClienteController extends Controller
 {
-    /**
-     *Listar todos os clientes cadastrados
-     */
     public function index(): View
     {
         return view("clientes.index", [
-            "clientes"  => Cliente::all(),
-            "titulo"    => "Parceiros e Clientes Industriais"
+            "clientes" => Cliente::all(),
+            "titulo" => "Parceiros e Clientes Industriais"
         ]);
     }
 
-    /**
-     * Exibir o formulário pRA CADASTRO DE NOVOS CLIENTES
-     */
     public function create(): View
     {
-        return view("clientes.create",[
-            "titulo" => "Novo Cadastro de Parceito Industrial"
+        return view("clientes.create", [
+            "titulo" => "Novo Cadastro de Parceiro Industrial"
         ]);
     }
 
-    /**
-     * Salva o novo cliente no bd injetado pela request POST
-     */
-    //Injeção por Dependência Request para pegar informações do Formulário
-    public function store(Request $request): RedirectResponse 
+    public function store(Request $request): RedirectResponse
     {
         $dados = $request->validate([
-            "razao_social"  => "required|min:3",
-            "cnpj"          => "required|unique:clientes,cnpj", //permite a validação de cnpj unico no banco
-            "setor"         => "required"
+            "razao_social" => "required|min:3",
+            "cnpj" => "required|unique:clientes,cnpj",
+            "setor" => "required"
         ]);
 
         Cliente::create($dados + ["status" => "ATIVO"]);
-        return redirect()->route("cliente.index")->with("sucesso", "Cliente cadastrado com sucesso");
+
+        return redirect()->route("clientes.index")
+            ->with("sucesso", "Cliente cadastrado com sucesso");
     }
 
-    /**
-     * Exibir os detalhes de um cliente específico
-     */
-    public function show(int $id) : View 
+    public function show(int $cliente): View
     {
-        //busca as informações do cliente no BD
-        $cliente = Cliente::findOrFail($id);
-        //findOrFail => retrona a mensagem de erro caso não encontre o cliente
+        $dados = Cliente::findOrFail($cliente);
 
-        //se econtrado => abre uma tela com as info do cliente
         return view("clientes.show", [
-            "clientes"  => $cliente,
-            "titulo"    => "Ficha Técnica: {$cliente["razao_social"]}"
+            "cliente" => $dados,
+            "titulo" => "Ficha Técnica: {$dados->razao_social}"
         ]);
     }
 
-    /**
-     * Exibir(view) o formulário de edicao de um cliente
-     */
-    public function edit(string $id) : View
+    public function edit(int $cliente): View
     {
-        $cliente = Cliente::findOrFail($id);
+        $dados = Cliente::findOrFail($cliente);
 
-        return view("cliente.edit", [
-            "cliente"   => $cliente,
-            "titulo"    => "Editar Parcero: {$cliente["razao_social"]}"
+        return view("clientes.edit", [
+            "cliente" => $dados,
+            "titulo" => "Editar Parceiro: {$dados->razao_social}"
         ]);
     }
 
-    /**
-     * Atuyalizar os dados do cliente Method Spooting (@method PUT)
-     */
-    public function update(Request $request, int $id): RedirectResponse
+    public function update(Request $request, int $cliente): RedirectResponse
     {
         $dados = $request->validate([
-            "razao social"  => "required|min:3",
-            "setor"         => "required"
+            "razao_social" => "required|min:3",
+            "setor" => "required"
         ]);
 
-        Cliente::findOrFail($id)->update($dados);
-        return redirect()->route("cliente.show", $id)->with("sucesso", "Dados atualizados com sucesso!");
+        Cliente::findOrFail($cliente)->update($dados);
+
+        return redirect()->route("clientes.show", $cliente)
+            ->with("sucesso", "Dados atualizados com sucesso!");
     }
 
-    /**
-     * Remove o cliente  via @method DELETE
-     */
-    public function destroy(int $id): RedirectResponse
+    public function destroy(int $cliente): RedirectResponse
     {
-        Cliente::findOrFail($id)->delete();
-        return redirect()->route("cliente.index")->with("sucesso", "Parceiro Removido do Sistema");
+        Cliente::findOrFail($cliente)->delete();
+
+        return redirect()->route("clientes.index")
+            ->with("sucesso", "Parceiro removido do sistema");
     }
 
-    //Filtro -: Server Side por setor
-    public function filtrarPorSetor(?string $setor = null): View {
+    public function filtrarPorSetor(?string $setor = null): View
+    {
         $consulta = Cliente::query();
-        if($setor !== null) {
+
+        if ($setor !== null) {
             $consulta->where("setor", "like", $setor);
         }
-        return view("cliente.index", [
-            "cliente"   => $consulta->get(),
-            "titulo"    => $setor ? "Setor: ". ucfirst($setor) : "Todos os Setores"
+
+        return view("clientes.index", [
+            "clientes" => $consulta->get(),
+            "titulo" => $setor ? "Setor: " . ucfirst($setor) : "Todos os Setores"
         ]);
     }
 
+    public function contratosPorAno(int $cliente, int $ano): JsonResponse
+    {
+        $contratos = [
+            ["codigo" => "CT-001", "cliente" => 1, "ano" => 2025],
+            ["codigo" => "CT-002", "cliente" => 1, "ano" => 2026],
+            ["codigo" => "CT-003", "cliente" => 2, "ano" => 2026]
+        ];
+
+        $resultado = array_filter($contratos, function ($contrato) use ($cliente, $ano) {
+            return $contrato["cliente"] === $cliente
+                && $contrato["ano"] === $ano;
+        });
+
+        return response()->json(array_values($resultado));
+    }
+
+    public function origemRequisicao(Request $request): JsonResponse
+    {
+        return response()->json([
+            "ip" => $request->ip(),
+            "user_agent" => $request->userAgent()
+        ]);
+    }
+
+    public function auditoriaClientes(): JsonResponse
+    {
+        $total = Cliente::where("status", "ATIVO")->count();
+
+        return response()->json([
+            "total_clientes_ativos" => $total
+        ]);
+    }
+
+    public function alterarStatus(Request $request, int $id): RedirectResponse
+    {
+        $cliente = Cliente::findOrFail($id);
+
+        $cliente->status = $cliente->status === "ATIVO"
+            ? "SUSPENSO"
+            : "ATIVO";
+
+        $cliente->save();
+
+        return redirect()->route("clientes.index")
+            ->with("sucesso", "Status atualizado com sucesso!");
+    }
 }

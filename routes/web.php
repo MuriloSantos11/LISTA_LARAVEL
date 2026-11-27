@@ -1,27 +1,50 @@
-
 <?php
+declare(strict_types=1);
 
 use App\Http\Controllers\AtivoController;
 use App\Http\Controllers\ClienteController;
+use App\Http\Controllers\FornecedorController;
 use Illuminate\Support\Facades\Route;
 
-// Rota principal: Dashboard de Ativos Fabris
 Route::get("/", [AtivoController::class, "index"])
     ->name("ativos.index");
 
-// Rota de status da aplicação
 Route::get("/status", [AtivoController::class, "status"])
     ->name("ativos.status");
 
-// Rota de busca de clientes por setor
 Route::get("/clientes/setor/{setor?}", [ClienteController::class, "filtrarPorSetor"])
-    ->name("clientes.setor")
-    ->whereAlphaNumeric("setor");
+    ->whereAlphaNumeric("setor")
+    ->name("clientes.setor");
 
-// Rotas RESTful de clientes
+Route::get("/clientes/origem", [ClienteController::class, "origemRequisicao"])
+    ->name("clientes.origem");
+
+Route::get("/clientes/{cliente}/contratos/{ano}", [ClienteController::class, "contratosPorAno"])
+    ->whereNumber("cliente")
+    ->where("ano", "[0-9]{4}")
+    ->name("clientes.contratos");
+
+Route::prefix("admin")->name("admin.")->group(function () {
+    Route::get("/auditoria/clientes", [ClienteController::class, "auditoriaClientes"])
+        ->name("auditoria.clientes");
+});
+
+// Exercício 5
+Route::patch("/clientes/{id}/status", [ClienteController::class, "alterarStatus"])
+    ->whereNumber("id")
+    ->name("clientes.status");
+
 Route::resource("clientes", ClienteController::class)
-    ->whereNumber("clientes");
+    ->whereNumber("cliente");
 
-// Exercício 1: Telemetria dos setores fabris
+Route::resource("fornecedores", FornecedorController::class)
+    ->only(["index", "show"]);
+
 Route::get("/setores", [AtivoController::class, "setores"])
     ->name("ativos.setores");
+
+Route::get("/ativos/{codigo}", [AtivoController::class, "detalhar"])
+    ->name("ativos.detalhar");
+
+Route::get("/healthz", [AtivoController::class, "healthz"])
+    ->name("ativos.healthz");
